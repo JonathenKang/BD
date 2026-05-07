@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BD数据看板</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>📊 BD数据看板</h1>
+      <div class="header-controls">
+        <div class="file-upload">
+          <input type="file" id="fileInput" accept=".csv" onchange="handleFileUpload(event)">
+          <label for="fileInput">选择CSV文件</label>
+        </div>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('detail')">📋 模型细则</button>
+      <button class="tab" onclick="showTab('pivot')">🔀 数据透视</button>
+      <button class="tab" onclick="showTab('weekly')">📅 产品周度趋势</button>
+      <button class="tab" onclick="showTab('weeklyModel')">📊 主体周度趋势</button>
+      <button class="tab" onclick="showTab('deepAnalysis')">🔬 深度分析</button>
+      <button class="tab" onclick="showTab('aiAnalysis')">🤖 AI分析</button>
+      <button class="tab" onclick="showTab('settings')">⚙️ 设置</button>
+    </div>
+
+    <div id="settingsTab" class="tab-content">
+      <div class="settings-container">
+        <h3>模型主体配置</h3>
+        <p>请输入模型主体关键词，每行一个：</p>
+        <textarea id="modelKeywords" rows="10" placeholder="例如：&#10;ruleA&#10;ruleB&#10;RTA"></textarea>
+
+        <h3 style="margin-top:24px;">产品名称映射表</h3>
+        <p>用于合并产品，格式：<code>原始产品名=标准产品名</code>，每行一条：</p>
+        <textarea id="productMapInput" rows="6" placeholder="例如：&#10;拍拍贷B=拍拍贷&#10;360借条测试=360借条"></textarea>
+
+        <h3 style="margin-top:24px;">主体名称映射表</h3>
+        <p>用于修正不规范命名，格式：<code>原始解析名=标准主体名</code>，每行一条：</p>
+        <textarea id="subjectMapInput" rows="10" placeholder="例如：&#10;ZA-ruleAll=ZA-ruleA20260107&#10;ZAXD-rule=ZAXD-ruleA"></textarea>
+
+        <h3 style="margin-top:24px;">模型主体显示顺序</h3>
+        <p>每行一个主体名，从上到下决定显示顺序（图表、表格、筛选框）：</p>
+        <button onclick="autoFillSubjectOrder()" style="margin-bottom:8px;padding:6px 12px;background:#2563eb;color:white;border:none;border-radius:6px;cursor:pointer;font-size:13px;">自动填充当前数据主体</button>
+        <textarea id="subjectOrderInput" rows="15" placeholder="例如：&#10;ZAXD-ruleA20260107&#10;YXH-ruleA20260115&#10;HB-ruleA20260107"></textarea>
+
+        <h3 style="margin-top:24px;">AI智能总结配置</h3>
+        <p>配置 AI 模型接口参数（用于"AI智能总结"功能）：</p>
+        <div style="display:flex;flex-direction:column;gap:12px;max-width:600px;">
+          <div>
+            <label style="display:block;margin-bottom:4px;font-weight:600;font-size:13px;">API Base URL</label>
+            <input type="text" id="aiBaseURL" placeholder="例如：https://one.iflytek.com/api/llm/console/chat" style="width:100%;padding:8px 12px;border:1px solid #d4dae2;border-radius:8px;font-size:13px;">
+          </div>
+          <div>
+            <label style="display:block;margin-bottom:4px;font-weight:600;font-size:13px;">API Key</label>
+            <input type="password" id="aiAPIKey" placeholder="sk-xxxxx" style="width:100%;padding:8px 12px;border:1px solid #d4dae2;border-radius:8px;font-size:13px;">
+          </div>
+          <div>
+            <label style="display:block;margin-bottom:4px;font-weight:600;font-size:13px;">模型名称</label>
+            <input type="text" id="aiModel" placeholder="例如：sonnet-4、opus、claude-3-opus-20240229" style="width:100%;padding:8px 12px;border:1px solid #d4dae2;border-radius:8px;font-size:13px;">
+          </div>
+        </div>
+
+        <button onclick="saveSettings()">保存设置</button>
+      </div>
+    </div>
+
+    <div id="detailTab" class="tab-content active">
+      <div class="stats-cards">
+        <div class="card"><h3>短信到达量</h3><p id="totalSms">-</p></div>
+        <div class="card"><h3>外呼量</h3><p id="totalCall">-</p></div>
+        <div class="card"><h3>接通量</h3><p id="totalConnect">-</p></div>
+        <div class="card"><h3>点击</h3><p id="totalClick">-</p></div>
+        <div class="card"><h3>注册量</h3><p id="totalReg">-</p></div>
+        <div class="card"><h3>申完量</h3><p id="totalApply">-</p></div>
+        <div class="card"><h3>过审量</h3><p id="totalCredit">-</p></div>
+        <div class="card"><h3>均价</h3><p id="avgPrice">-</p></div>
+        <div class="card"><h3>总成本</h3><p id="totalCost">-</p></div>
+        <div class="card"><h3>结算金额</h3><p id="totalSettle">-</p></div>
+        <div class="card"><h3>平均ROI</h3><p id="avgROI">-</p></div>
+      </div>
+      <div class="filter-bar">
+        <input type="text" id="searchModel" placeholder="搜索模型名称..." oninput="applyDetailFilter()">
+        <div class="detail-date-filter">
+          <input type="date" id="detailStartDate" placeholder="开始日期" onchange="applyDetailFilter()">
+          <span>至</span>
+          <input type="date" id="detailEndDate" placeholder="结束日期" onchange="applyDetailFilter()">
+        </div>
+        <div class="multi-select-wrapper">
+          <button class="multi-select-btn" onclick="toggleSubjectDropdown()">
+            <span id="subjectBtnText">全部模型主体</span>
+            <span class="dropdown-arrow">▼</span>
+          </button>
+          <div id="subjectDropdown" class="multi-select-dropdown">
+            <div class="multi-select-search">
+              <input type="text" id="subjectSearch" placeholder="搜索模型主体..." oninput="filterSubjectOptions()">
+            </div>
+            <div class="multi-select-options" id="subjectOptions"></div>
+            <div class="multi-select-actions">
+              <button onclick="selectAllSubjects()">全选</button>
+              <button onclick="clearAllSubjects()">清空</button>
+              <button onclick="applySubjectFilter()">确定</button>
+            </div>
+          </div>
+        </div>
+        <select id="filterProduct" onchange="applyDetailFilter()">
+          <option value="">全部产品</option>
+        </select>
+        <select id="filterTaskType" onchange="applyDetailFilter()">
+          <option value="">全部任务类型</option>
+        </select>
+        <select id="filterScore" onchange="applyDetailFilter()">
+          <option value="">全部得分</option>
+        </select>
+        <label class="filter-checkbox">
+          <input type="checkbox" id="hideZeroData" onchange="applyDetailFilter()">
+          <span>隐藏无效数据</span>
+        </label>
+        <button onclick="resetDetailFilter()">重置</button>
+        <div class="page-size-btns">
+          <span>每页</span>
+          <button class="page-size-btn" onclick="setPageSize(10)">10</button>
+          <button class="page-size-btn active" onclick="setPageSize(20)">20</button>
+          <button class="page-size-btn" onclick="setPageSize(50)">50</button>
+          <button class="page-size-btn" onclick="setPageSize(100)">100</button>
+          <span>条</span>
+        </div>
+      </div>
+
+      <div class="trend-section">
+        <button class="trend-toggle-btn" onclick="toggleTrendSection()">
+          <span>📈 趋势分析</span>
+          <span id="trendToggleArrow">▼</span>
+        </button>
+        <div id="trendPanel" class="trend-panel" style="display:none;">
+          <div class="trend-controls">
+            <div class="trend-control-row">
+              <label>时间粒度</label>
+              <div class="trend-granularity-btns">
+                <button class="trend-granularity-btn active" data-g="day" onclick="onTrendGranularityChange('day')">按日</button>
+                <button class="trend-granularity-btn" data-g="week" onclick="onTrendGranularityChange('week')">按周</button>
+              </div>
+            </div>
+            <div class="trend-control-row">
+              <label>选择指标</label>
+              <div class="trend-metric-btns">
+                <button class="trend-metric-btn active" data-metric="过审量" onclick="onTrendMetricToggle('过审量')">过审量</button>
+                <button class="trend-metric-btn active" data-metric="点击率" onclick="onTrendMetricToggle('点击率')">点击率</button>
+                <button class="trend-metric-btn active" data-metric="注册率" onclick="onTrendMetricToggle('注册率')">注册率</button>
+                <button class="trend-metric-btn active" data-metric="申完率" onclick="onTrendMetricToggle('申完率')">申完率</button>
+                <button class="trend-metric-btn active" data-metric="过审率" onclick="onTrendMetricToggle('过审率')">过审率</button>
+                <button class="trend-metric-btn active" data-metric="ROI" onclick="onTrendMetricToggle('ROI')">ROI</button>
+              </div>
+            </div>
+          </div>
+          <div id="trendEmpty" class="trend-empty">请先通过上方筛选条件选择数据</div>
+          <div id="trendChartsGrid" class="trend-charts-grid"></div>
+          <div id="trendLegend" class="trend-legend"></div>
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table id="detailTable">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="pivotTab" class="tab-content">
+      <div class="pivot-control-bar">
+        <div class="pivot-ctrl-item">
+          <span class="pivot-ctrl-label">行维度</span>
+          <select id="pivotRowDim" onchange="onPivotCtrlChange()">
+            <option value="subject" selected>模型主体</option>
+            <option value="product">产品</option>
+            <option value="taskType">任务类型</option>
+            <option value="date">日期</option>
+            <option value="week">周次</option>
+          </select>
+        </div>
+        <div class="pivot-ctrl-item">
+          <span class="pivot-ctrl-label">列维度</span>
+          <select id="pivotColDim" onchange="onPivotCtrlChange()">
+            <option value="product" selected>产品</option>
+            <option value="none">不展开</option>
+            <option value="subject">模型主体</option>
+            <option value="taskType">任务类型</option>
+            <option value="week">周次</option>
+          </select>
+        </div>
+        <div class="pivot-ctrl-item">
+          <span class="pivot-ctrl-label">排序</span>
+          <select id="pivotSortBy" onchange="onPivotCtrlChange()">
+            <option value="credit" selected>过审量↓</option>
+            <option value="cost">成本↓</option>
+            <option value="settle">结算金额↓</option>
+            <option value="roi">ROI↓</option>
+            <option value="profit">毛利↓</option>
+          </select>
+        </div>
+        <div class="pivot-ctrl-item">
+          <span class="pivot-ctrl-label">显示指标</span>
+          <div class="pivot-metrics-btn-wrap">
+            <button class="pivot-metrics-btn" id="pivotMetricsBtn" onclick="togglePivotMetricsDropdown()">
+              <span id="pivotMetricsBtnText">过审量 & ROI</span>
+              <span style="font-size:10px;margin-left:auto;">▼</span>
+            </button>
+            <div class="pivot-metrics-dropdown" id="pivotMetricsDropdown">
+              <div class="pivot-metrics-options" id="pivotMetricsOptions"></div>
+              <div style="display:flex;gap:6px;padding:8px;border-top:1px solid #f1f5f9;">
+                <button onclick="pivotSelectAllMetrics()" style="flex:1;padding:5px;border:1px solid #e2e8f0;border-radius:4px;font-size:12px;cursor:pointer;background:white;">全选</button>
+                <button onclick="pivotClearMetrics()" style="flex:1;padding:5px;border:1px solid #e2e8f0;border-radius:4px;font-size:12px;cursor:pointer;background:white;">清空</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pivot-ctrl-item">
+          <span class="pivot-ctrl-label">起始周</span>
+          <select id="pivotWeekStart" onchange="onPivotWeekChange()">
+            <option value="">全部</option>
+          </select>
+        </div>
+        <div class="pivot-ctrl-item">
+          <span class="pivot-ctrl-label">结束周</span>
+          <select id="pivotWeekEnd" onchange="onPivotWeekChange()">
+            <option value="">全部</option>
+          </select>
+        </div>
+        <button class="export-btn" onclick="exportPivotCSV()">导出CSV</button>
+        <button onclick="resetPivotFilters()" style="padding:6px 14px;border:1px solid #cbd5e1;border-radius:6px;background:white;cursor:pointer;font-size:13px;color:#64748b;">重置</button>
+      </div>
+      <div id="pivotDateWarning" class="pivot-date-warning" style="display:none;">提示：按日期展开时行数可能较多，可翻页浏览，导出不受限制。</div>
+      <div class="pivot-table-wrap">
+        <div id="pivotTableContainer"></div>
+      </div>
+      <div id="pivotPagination" style="display:none;"></div>
+      <div style="padding:0 20px 24px;">
+        <div style="margin-bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+          <span style="font-size:13px;color:#64748b;font-weight:600;">筛选趋势图：</span>
+
+          <!-- 产品多选下拉 -->
+          <div id="trendProductContainer" style="position:relative;display:inline-block;">
+            <button onclick="toggleTrendProductDropdown()" style="padding:6px 14px;border:1px solid #667eea;border-radius:6px;background:white;cursor:pointer;font-size:13px;color:#555;display:flex;align-items:center;gap:8px;min-width:140px;">
+              <span id="trendProductBtnText">全部产品</span>
+              <span style="font-size:10px;margin-left:auto;">▼</span>
+            </button>
+            <div id="trendProductDropdown" style="display:none;position:absolute;top:100%;left:0;margin-top:4px;background:white;border:1px solid #ddd;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:200;min-width:200px;flex-direction:column;">
+              <div style="padding:8px 10px;border-bottom:1px solid #eee;">
+                <label style="font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;">
+                  <input type="checkbox" id="trendProductSelectAll" onchange="toggleAllTrendProducts()" checked>全选/取消全选
+                </label>
+              </div>
+              <div id="trendProductList" style="overflow-y:auto;padding:6px 8px;max-height:260px;"></div>
+            </div>
+          </div>
+
+          <!-- 主体多选下拉 -->
+          <div id="trendSubjectContainer" style="position:relative;display:inline-block;">
+            <button onclick="toggleTrendSubjectDropdown()" style="padding:6px 14px;border:1px solid #667eea;border-radius:6px;background:white;cursor:pointer;font-size:13px;color:#555;display:flex;align-items:center;gap:8px;min-width:140px;">
+              <span id="trendSubjectBtnText">全部主体</span>
+              <span style="font-size:10px;margin-left:auto;">▼</span>
+            </button>
+            <div id="trendSubjectDropdown" style="display:none;position:absolute;top:100%;left:0;margin-top:4px;background:white;border:1px solid #ddd;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:200;min-width:220px;flex-direction:column;">
+              <div style="padding:8px 10px;border-bottom:1px solid #eee;">
+                <label style="font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;">
+                  <input type="checkbox" id="trendSubjectSelectAll" onchange="toggleAllTrendSubjects()" checked>全选/取消全选
+                </label>
+              </div>
+              <div id="trendSubjectList" style="overflow-y:auto;padding:6px 8px;max-height:260px;"></div>
+            </div>
+          </div>
+
+          <button onclick="applyTrendFilter()" style="padding:6px 18px;border:none;border-radius:6px;background:linear-gradient(135deg,#667eea,#764ba2);color:white;cursor:pointer;font-size:13px;font-weight:600;">确定</button>
+        </div>
+        <div class="insight-card" style="padding:20px;margin-bottom:16px;">
+          <h3 style="margin:0 0 16px;font-size:15px;font-weight:700;font-family:'Times New Roman','SimSun','宋体',serif;border-bottom:2px solid #667eea;padding-bottom:8px;">过审量周度趋势（主体 × 产品）</h3>
+          <div id="pivotTrendChart"></div>
+        </div>
+        <div class="insight-card" style="padding:20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #667eea;padding-bottom:8px;margin-bottom:16px;">
+            <h3 style="margin:0;font-size:15px;font-weight:700;font-family:'Times New Roman','SimSun','宋体',serif;">ROI 周度趋势（主体 × 产品）</h3>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span style="font-size:12px;color:#64748b;">纵轴压缩</span>
+              <select id="roiScaleMode" onchange="_drawBothPivotCharts(_lastTrendMap,_lastTrendKeys)" style="font-size:12px;padding:3px 8px;border:1px solid #d1d5db;border-radius:6px;background:white;color:#374151;cursor:pointer;">
+                <option value="linear">线性</option>
+                <option value="ln">ln（自然对数）</option>
+                <option value="sqrt">√（平方根）</option>
+                <option value="cbrt">∛（立方根）</option>
+              </select>
+            </div>
+          </div>
+          <div id="pivotRoiTrendChart"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="weeklyTab" class="tab-content">
+      <div style="padding:24px 0 0;">
+        <div style="margin-bottom:16px;padding:0 20px;">
+          <label style="font-size:13px;color:#64748b;margin-right:8px;">选择显示的产品：</label>
+          <div id="productFilterContainer" style="display:inline-block;position:relative;">
+            <button id="productFilterBtn" onclick="toggleProductFilter()" style="padding:6px 12px;border:1px solid #cbd5e1;border-radius:6px;background:white;cursor:pointer;font-size:13px;">
+              全部产品 ▾
+            </button>
+            <div id="productFilterDropdown" style="display:none;position:absolute;top:100%;left:0;margin-top:4px;background:white;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.1);padding:8px;min-width:200px;max-height:300px;overflow-y:auto;z-index:100;">
+              <div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;">
+                <label style="font-size:12px;cursor:pointer;display:block;padding:4px;">
+                  <input type="checkbox" id="selectAllProducts" onchange="toggleAllProducts()" checked style="margin-right:6px;">
+                  全选/取消全选
+                </label>
+              </div>
+              <div id="productCheckboxList"></div>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+          <div class="insight-card" style="padding:20px;">
+            <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">周度过审量对比（各产品）</h3>
+            <div id="weeklyCredit"></div>
+          </div>
+          <div class="insight-card" style="padding:20px;" id="weeklyProfitCard">
+            <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">周度毛利对比（各产品）</h3>
+            <div id="weeklyProfit"></div>
+          </div>
+          <div class="insight-card" style="padding:20px;" id="weeklyRoiCard">
+            <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">周度ROI对比（各产品）</h3>
+            <div id="weeklyRoi"></div>
+          </div>
+        </div>
+        <div style="margin-top:20px;">
+          <div class="insight-card" style="padding:20px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+              <h3 style="font-size:15px;font-weight:600;margin:0;">周度汇总数据</h3>
+              <div style="display:flex;gap:12px;align-items:center;">
+                <span style="font-size:13px;color:#64748b;">显示列：</span>
+                <label style="font-size:13px;cursor:pointer;"><input type="checkbox" id="showTableCredit" checked onchange="renderWeeklyTrends()"> 过审量</label>
+                <label style="font-size:13px;cursor:pointer;"><input type="checkbox" id="showTableProfit" checked onchange="renderWeeklyTrends()"> 毛利</label>
+                <label style="font-size:13px;cursor:pointer;"><input type="checkbox" id="showTableRoi" checked onchange="renderWeeklyTrends()"> ROI</label>
+              </div>
+            </div>
+            <div id="weeklyTable" style="overflow-x:auto;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="weeklyModelTab" class="tab-content">
+      <div style="padding:24px 0 0;">
+        <div style="margin-bottom:16px;padding:0 20px;">
+          <label style="font-size:13px;color:#64748b;margin-right:8px;">选择显示的模型主体：</label>
+          <div id="subjectFilterContainer" style="display:inline-block;position:relative;">
+            <button id="subjectFilterBtn" onclick="toggleSubjectFilter()" style="padding:6px 12px;border:1px solid #cbd5e1;border-radius:6px;background:white;cursor:pointer;font-size:13px;">
+              全部主体 ▾
+            </button>
+            <div id="subjectFilterDropdown" style="display:none;position:absolute;top:100%;left:0;margin-top:4px;background:white;border:1px solid #cbd5e1;border-radius:6px;box-shadow:0 4px 12px rgba(0,0,0,0.1);padding:8px;min-width:200px;max-height:300px;overflow-y:auto;z-index:100;">
+              <div style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;">
+                <label style="font-size:12px;cursor:pointer;display:block;padding:4px;">
+                  <input type="checkbox" id="selectAllSubjects" onchange="toggleAllSubjects()" checked style="margin-right:6px;">
+                  全选/取消全选
+                </label>
+              </div>
+              <div id="subjectCheckboxList"></div>
+            </div>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+          <div class="insight-card" style="padding:20px;">
+            <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">周度过审量对比（各模型主体）</h3>
+            <div id="weeklyModelCredit"></div>
+          </div>
+          <div class="insight-card" style="padding:20px;" id="weeklyModelProfitCard">
+            <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">周度毛利对比（各模型主体）</h3>
+            <div id="weeklyModelProfit"></div>
+          </div>
+          <div class="insight-card" style="padding:20px;" id="weeklyModelRoiCard">
+            <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;">周度ROI对比（各模型主体）</h3>
+            <div id="weeklyModelRoi"></div>
+          </div>
+        </div>
+        <div style="margin-top:20px;">
+          <div class="insight-card" style="padding:20px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+              <h3 style="font-size:15px;font-weight:600;margin:0;">主体周度汇总数据</h3>
+              <div style="display:flex;gap:12px;align-items:center;">
+                <span style="font-size:13px;color:#64748b;">显示列：</span>
+                <label style="font-size:13px;cursor:pointer;"><input type="checkbox" id="showModelTableCredit" checked onchange="renderWeeklyModelTrends()"> 过审量</label>
+                <label style="font-size:13px;cursor:pointer;"><input type="checkbox" id="showModelTableProfit" checked onchange="renderWeeklyModelTrends()"> 毛利</label>
+                <label style="font-size:13px;cursor:pointer;"><input type="checkbox" id="showModelTableRoi" checked onchange="renderWeeklyModelTrends()"> ROI</label>
+              </div>
+            </div>
+            <div id="weeklyModelTable" style="overflow-x:auto;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="deepAnalysisTab" class="tab-content">
+      <div class="deep-analysis-wrap">
+
+        <!-- 每日单量&毛利趋势 -->
+        <div class="da-row-full">
+          <div class="da-card">
+            <div class="da-card-header">
+              <span class="da-card-title">📈 每日单量 & 毛利趋势</span>
+            </div>
+            <div id="daDailyTrend" class="da-chart-body"></div>
+          </div>
+        </div>
+
+        <!-- 第一行：KPI概览 -->
+        <div class="da-kpi-row" id="daKpiRow"></div>
+
+        <!-- 第二行：产品成本-收益散点 + 漏斗转化率对比 -->
+        <div class="da-row-2col">
+          <div class="da-card">
+            <div class="da-card-header">
+              <span class="da-card-title">产品成本 vs 结算金额（气泡大小=过审量）</span>
+            </div>
+            <div id="daBubble" class="da-chart-body"></div>
+          </div>
+          <div class="da-card">
+            <div class="da-card-header">
+              <span class="da-card-title">各产品转化漏斗对比</span>
+            </div>
+            <div id="daFunnel" class="da-chart-body"></div>
+          </div>
+        </div>
+
+        <!-- 第三行：产品ROI排行 + 毛利瀑布图 -->
+        <div class="da-row-2col">
+          <div class="da-card">
+            <div class="da-card-header">
+              <span class="da-card-title">产品ROI & 毛利排行</span>
+            </div>
+            <div id="daRoiRank" class="da-chart-body"></div>
+          </div>
+          <div class="da-card">
+            <div class="da-card-header">
+              <span class="da-card-title">产品毛利贡献（瀑布图）</span>
+            </div>
+            <div id="daWaterfall" class="da-chart-body"></div>
+          </div>
+        </div>
+
+        <!-- 第四行：任务类型分布 + 模型主体TOP榜 -->
+        <div class="da-row-2col">
+          <div class="da-card">
+            <div class="da-card-header">
+              <span class="da-card-title">任务类型 过审量 & ROI 对比</span>
+            </div>
+            <div id="daTaskType" class="da-chart-body"></div>
+          </div>
+          <div class="da-card">
+            <div class="da-card-header">
+              <span class="da-card-title">模型主体 TOP15（按过审量）</span>
+            </div>
+            <div id="daSubjectTop" class="da-chart-body"></div>
+          </div>
+        </div>
+
+        <!-- 第五行：周度热力图（产品×周次） -->
+        <div class="da-row-full">
+          <div class="da-card">
+            <div class="da-card-header">
+              <span class="da-card-title">周度过审量热力图（产品 × 周次）</span>
+            </div>
+            <div id="daHeatmap" class="da-chart-body"></div>
+          </div>
+        </div>
+
+        <!-- 第六行：产品效率矩阵表 -->
+        <div class="da-row-full">
+          <div class="da-card">
+            <div class="da-card-header">
+              <span class="da-card-title">产品综合效率矩阵</span>
+            </div>
+            <div id="daMatrix" class="da-chart-body" style="overflow-x:auto;"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- AI分析Tab -->
+    <div id="aiAnalysisTab" class="tab-content">
+      <div style="padding:20px;">
+        <div style="text-align:center;margin-bottom:24px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+          <button onclick="generateAIAnalysis()" style="padding:12px 32px;background:linear-gradient(135deg, #5b9df0 0%, #7ab2f5 100%);color:white;border:none;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(91,157,240,0.2);transition:all 0.3s ease;">
+            🤖 生成规则分析报告
+          </button>
+          <button onclick="generateRealAISummary()" style="padding:12px 32px;background:linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);color:white;border:none;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(124,58,237,0.2);transition:all 0.3s ease;">
+            🧠 AI智能总结
+          </button>
+        </div>
+        <div id="aiSummaryResult" style="margin-bottom:20px;"></div>
+        <div id="aiAnalysisResult"></div>
+      </div>
+    </div>
+
+  </div>
+  <script src="app.js"></script>
+  <script src="deep_analysis.js"></script>
+  <script src="ai_analysis.js"></script>
+</body>
+</html>
